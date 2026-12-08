@@ -1,0 +1,21 @@
+{
+  "type": "FeatureCollection",
+  "name": "real_data_powerline_overlay",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "real_overlay_1",
+        "power": "line",
+        "name": "Demo overlay line (placed over real LiDAR sample)"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [635700.0, 851200.0],
+          [638900.0, 851200.0]
+        ]
+      }
+    }
+  ]
+}
