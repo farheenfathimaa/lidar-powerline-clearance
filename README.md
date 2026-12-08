@@ -159,13 +159,27 @@ python -m lpc demo --output output/demo
 | `worst_span_profile.png` | Matplotlib profile/plan plot for the worst span. |
 | `report.md` | Run report: counts, parameters, data-quality findings, limitations. |
 
-## Sample Output (Placeholders)
+## Sample Outputs (from actual runs)
 
-> After running the demo, open these files locally:
+### Synthetic demo (`python -m lpc demo --output output/demo`)
 
-- Map screenshot: `docs/images/map_placeholder.png` *(placeholder — generate by running the demo and taking a screenshot of `output/demo/clearance_map.html`)*
-- Worst-span plot: `output/demo/worst_span_profile.png`
-- Report: `output/demo/report.md`
+- Total points: 685 | Vegetation points: 260 | Flagged: **9** | Flagged spans: 1 | Min clearance: **0.301 m**
+- Outputs: `output/demo/report.md`, `flagged_points.geojson/csv`, `span_summary.csv`, `clearance_map.html`, `worst_span_profile.png`
+
+![Synthetic demo worst span](docs/images/demo_worst_span.png)
+
+**Map note:** the synthetic demo shows one power line with a cluster of red/orange points near mid-span (planted encroachments, ~0.3–1.6 m clearance) and one green point near the east end (~5.98 m, just under the 6.0 m limit). Red = worst clearance, green = near limit.
+
+### Real LiDAR demo (`python -m lpc run --config demo/real_data/config_real.yaml`)
+
+- Real dataset: `demo/real_data/real_sample.laz` (public laspy sample LAS, downloaded from the internet; 1065 points, classes 1/2, no embedded CRS)
+- Power line: local demo overlay (`demo/real_data/powerline_overlay.geojson`) in the same coordinate space
+- Pipeline behavior exercised: missing-CRS override, HAG vegetation fallback, metric distance calculation, reporting
+- Result: Total 1065 | Vegetation (HAG fallback) 327 | Evaluated 71 | Flagged **1** | Min clearance **9.647 m** (limit 15.0 m)
+
+![Real data worst span](docs/images/real_worst_span.png)
+
+**Map note:** the real-data demo shows one line and one flagged point (green/near-limit) because only 1 point fell below the 15 m limit in this sparse sample. The real sample has no embedded CRS/georeference, so the HTML map basemap location is not meaningful; the distance math and pipeline outputs are still correct in the assumed metric CRS. For a fully georeferenced real-world run (real basemap alignment + real OSM lines), use a USGS 3DEP LAZ with embedded CRS and an Overpass bbox as described below.
 
 ## Testing
 
