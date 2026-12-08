@@ -1,0 +1,46 @@
+# Example configuration for lidar-powerline-clearance
+# Copy and adjust paths/values for your dataset.
+
+# Input point cloud (LAS/LAZ). Not committed to git.
+point_cloud: "data/raw/your_tile.laz"
+
+# Power-line vector layer. Use a local GeoJSON, or set overpass_bounding_box
+# and leave power_lines as the desired cache/output path.
+power_lines: "data/cache/power_lines.geojson"
+
+# Optional: [south, west, north, east] in WGS84 lat/lon.
+# When set, the pipeline fetches power=line features from the Overpass API
+# (once) and caches them to `power_lines`.
+overpass_bounding_box: null
+# overpass_bounding_box: [40.70, -105.10, 40.76, -105.02]
+
+output_dir: "output/run1"
+
+# Clearance threshold in meters. Points closer than this are flagged.
+clearance_limit_m: 6.0
+
+# Simplified conductor model (documented approximation, not engineering-grade).
+assumed_conductor_height_m: 12.0
+sag_m: 1.0
+
+# LAS classification codes treated as vegetation. ASPRS standard: 3=low,4=med,5=high.
+vegetation_class_codes: [3, 4, 5]
+
+# If the tile is unclassified, fall back to height-above-ground filtering.
+unclassified_veg_height_min_m: 2.0
+unclassified_veg_height_max_m: 60.0
+ground_sample_cell_m: 25.0
+
+# CRS settings.
+# target_crs: leave null to auto-detect a local UTM zone from the data.
+target_crs: null
+# Source CRS override for the point cloud if the LAS header lacks a CRS.
+source_point_cloud_crs: null
+# Source CRS for the power-line GeoJSON (GeoJSON is normally EPSG:4326).
+source_power_lines_crs: "EPSG:4326"
+
+# Search radius (meters) around each line when selecting candidate points.
+candidate_radius_m: 25.0
+
+# Clustering distance (meters) for grouping flagged points per span.
+cluster_distance_m: 3.0

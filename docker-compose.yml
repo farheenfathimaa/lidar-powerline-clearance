@@ -1,0 +1,8 @@
+services:
+  demo:
+    build: .
+    image: lidar-powerline-clearance:latest
+    command: ["demo", "--output", "/app/output/demo"]
+    volumes:
+      - ./output:/app/output
+    user: "1000:1000"

@@ -1,0 +1,25 @@
+{
+  "type": "FeatureCollection",
+  "name": "sample_powerline",
+  "crs": {
+    "type": "name",
+    "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "sample_line_1",
+        "power": "line",
+        "name": "Sample Transmission Line"
+      },
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [-105.0000, 39.9998],
+          [-104.9970, 39.9998]
+        ]
+      }
+    }
+  ]
+}

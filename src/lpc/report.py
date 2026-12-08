@@ -1,0 +1,184 @@
+"""Report and output writers."""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Any
+
+import geopandas as gpd
+import pandas as pd
+from shapely.geometry import Point
+
+logger = logging.getLogger(__name__)
+
+
+def flagged_points_to_frames(
+    *,
+    results: list[dict[str, Any]],
+    target_crs: str,
+) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
+    """Convert flagged point records to a GeoDataFrame and a plain DataFrame."""
+    if not results:
+        empty_gdf = gpd.GeoDataFrame(
+            columns=[
+                "point_index",
+                "span_id",
+                "line_id",
+                "distance_m",
+                "clearance_limit_m",
+                "deficit_m",
+                "x",
+                "y",
+                "z",
+                "conductor_z_m",
+                "ground_elevation_m",
+                "span_length_m",
+                "geometry",
+            ],
+            geometry="geometry",
+            crs=target_crs,
+        )
+        return empty_gdf, pd.DataFrame(empty_gdf.drop(columns="geometry"))
+
+    df = pd.DataFrame(results)
+    geometry = [Point(xy) for xy in zip(df["x"], df["y"], df["z"], strict=False)]
+    gdf = gpd.GeoDataFrame(df, geometry=geometry, crs=target_crs)
+    plain = pd.DataFrame(gdf.drop(columns="geometry"))
+    return gdf, plain
+
+
+def write_outputs(
+    *,
+    output_dir: Path,
+    flagged_gdf: gpd.GeoDataFrame,
+    flagged_df: pd.DataFrame,
+    span_summary_df: pd.DataFrame,
+    report_md: str,
+) -> dict[str, Path]:
+    """Write GeoJSON, CSVs, and report markdown to the output directory."""
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    paths: dict[str, Path] = {}
+
+    flagged_geojson = output_dir / "flagged_points.geojson"
+    # Write in WGS84 for portability if projected.
+    out_gdf = flagged_gdf
+    if out_gdf.crs is not None:
+        try:
+            out_gdf = out_gdf.to_crs(4326)
+        except Exception:
+            logger.warning("Could not reproject flagged points to WGS84 for GeoJSON; writing in source CRS.")
+    out_gdf.to_file(flagged_geojson, driver="GeoJSON")
+    paths["flagged_points_geojson"] = flagged_geojson
+
+    flagged_csv = output_dir / "flagged_points.csv"
+    flagged_df.to_csv(flagged_csv, index=False)
+    paths["flagged_points_csv"] = flagged_csv
+
+    summary_csv = output_dir / "span_summary.csv"
+    span_summary_df.to_csv(summary_csv, index=False)
+    paths["span_summary_csv"] = summary_csv
+
+    report_path = output_dir / "report.md"
+    report_path.write_text(report_md, encoding="utf-8")
+    paths["report_md"] = report_path
+
+    logger.info("Wrote outputs to %s", output_dir)
+    return paths
+
+
+def build_report_markdown(
+    *,
+    config_summary: dict[str, Any],
+    stats: dict[str, Any],
+    span_summary_df: pd.DataFrame,
+    output_paths: dict[str, Path],
+) -> str:
+    """Build a Markdown report with counts, parameters, findings, and limitations."""
+    lines: list[str] = []
+    lines.append("# LiDAR Power-Line Clearance Report")
+    lines.append("")
+    lines.append("## Summary")
+    lines.append("")
+    lines.append(f"- Point cloud: `{config_summary.get('point_cloud', '')}`")
+    lines.append(f"- Power lines: `{config_summary.get('power_lines', '')}`")
+    lines.append(f"- Target CRS (metric): `{config_summary.get('target_crs', '')}`")
+    lines.append(f"- Clearance limit: **{config_summary.get('clearance_limit_m')} m**")
+    lines.append(f"- Assumed conductor height above ground: **{config_summary.get('assumed_conductor_height_m')} m**")
+    lines.append(f"- Assumed sag at mid-span: **{config_summary.get('sag_m')} m**")
+    lines.append(f"- Vegetation selection method: **{stats.get('vegetation_method', '')}**")
+    lines.append("")
+
+    lines.append("## Counts")
+    lines.append("")
+    lines.append(f"- Total points loaded: {stats.get('total_points', 0)}")
+    lines.append(f"- Vegetation candidate points: {stats.get('vegetation_points', 0)}")
+    lines.append(f"- Points evaluated near conductors: {stats.get('evaluated_points', 0)}")
+    lines.append(f"- Flagged points (below clearance limit): {stats.get('flagged_points', 0)}")
+    lines.append(f"- Flagged spans: {stats.get('flagged_spans', 0)}")
+    lines.append(f"- Minimum clearance found: {stats.get('min_clearance_m', 'n/a')}")
+    lines.append("")
+
+    lines.append("## Data Quality Findings")
+    lines.append("")
+    for item in stats.get("quality_findings", []):
+        lines.append(f"- {item}")
+    if not stats.get("quality_findings"):
+        lines.append("- No major data quality issues detected by automated checks.")
+    lines.append("")
+
+    lines.append("## Parameters")
+    lines.append("")
+    for k, v in config_summary.items():
+        lines.append(f"- `{k}`: {v}")
+    lines.append("")
+
+    lines.append("## Top Flagged Spans")
+    lines.append("")
+    if span_summary_df.empty:
+        lines.append("No spans were flagged below the clearance limit.")
+    else:
+        show = span_summary_df.head(10)
+        cols = [
+            "rank",
+            "span_id",
+            "line_id",
+            "min_clearance_m",
+            "mean_clearance_m",
+            "flagged_point_count",
+            "cluster_count",
+            "span_length_m",
+        ]
+        lines.append("| " + " | ".join(cols) + " |")
+        lines.append("| " + " | ".join(["---"] * len(cols)) + " |")
+        for _, row in show.iterrows():
+            vals = []
+            for c in cols:
+                v = row.get(c, "")
+                if isinstance(v, float):
+                    vals.append(f"{v:.3f}")
+                else:
+                    vals.append(str(v))
+            lines.append("| " + " | ".join(vals) + " |")
+    lines.append("")
+
+    lines.append("## Outputs")
+    lines.append("")
+    for name, path in output_paths.items():
+        lines.append(f"- `{name}`: `{path}`")
+    lines.append("")
+
+    lines.append("## Limitations")
+    lines.append("")
+    lines.append("- Power-line geometries from OSM/GeoJSON usually have no conductor height; heights are modeled as `ground + assumed_conductor_height_m - sag`.")
+    lines.append("- Sag is a simple constant mid-span dip, not a physics-based catenary and not temperature/loading dependent.")
+    lines.append("- This is a screening tool, not an engineering-grade clearance survey or regulatory compliance determination.")
+    lines.append("- Point cloud Z is treated as-is (no vertical datum transformation).")
+    lines.append("- If the LAS/LAZ is unclassified, vegetation selection falls back to a simple height-above-ground heuristic.")
+    lines.append("- Large tiles may require more memory/time; the demo is sized for quick local runs.")
+    lines.append("- Overpass data is community-contributed and may be incomplete or inaccurate.")
+    lines.append("")
+
+    return "\n".join(lines) + "\n"

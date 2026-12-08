@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.env
+.env.*
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+dist/
+build/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# GIS / LiDAR data (do not commit data)
+*.las
+*.laz
+*.copc.laz
+*.tif
+*.tiff
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.gpkg
+*.parquet
+*.geoparquet
+
+# Data and output folders
+data/raw/
+data/cache/
+output/
+
+# Generated maps/reports (keep docs placeholders if any)
+*.html
+
+# Keep these tracked
+!data/README.md
+!data/sample/*.geojson
+!docs/**
