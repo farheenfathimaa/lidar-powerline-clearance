@@ -1,2 +1,2 @@
 # lidar-powerline-clearance
-Python pipeline that finds vegetation too close to power lines from open LiDAR point clouds, using 3D clearance checks, data-quality validation and map reports. Free data only.
+Takes an open LiDAR tile (USGS 3DEP, LAZ) and a power-line layer (OpenStreetMap or your own GeoJSON), reprojects both to a metric CRS, computes each vegetation point's 3D distance to the nearest conductor segment, flags points under a clearance limit, and writes flagged points (GeoJSON/CSV), an interactive Folium map and a summary report. Includes input validation, tests, Docker and CI.
