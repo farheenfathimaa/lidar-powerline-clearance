@@ -27,7 +27,6 @@ def test_select_vegetation_by_classification() -> None:
 
 def test_select_vegetation_fallback_height_above_ground() -> None:
     # All-zero classification triggers fallback
-    rng = np.random.default_rng(0)
     # ground points
     gx = np.linspace(0, 50, 20)
     gy = np.zeros(20)

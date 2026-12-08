@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "CLI pipeline to find vegetation encroachments near power-line conductors using open LiDAR and vector data."
 readme = "README.md"
 requires-python = ">=3.11"
-license = {text = "MIT"}
+license = "MIT"
 authors = [{name = "lidar-powerline-clearance contributors"}]
 dependencies = [
   "laspy[lazrs]>=2.5.0",
