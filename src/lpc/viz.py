@@ -35,11 +35,14 @@ def make_clearance_map(
     flagged_gdf: gpd.GeoDataFrame,
     clearance_limit_m: float,
     out_path: Path,
+    max_map_points: int = 2000,
 ) -> Path:
     """Create an interactive Folium HTML map.
 
     Power lines are drawn in blue. Flagged points are colored by clearance
-    distance (red = closest, yellow/green = nearer the limit).
+    distance (red = closest, yellow/green = nearer the limit). If there are more
+    than ``max_map_points`` flagged points, the worst 500 points plus an evenly
+    spaced sample are plotted so the HTML map remains responsive.
     """
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -50,7 +53,7 @@ def make_clearance_map(
     # Center map
     if not flagged_wgs.empty:
         center = [float(flagged_wgs.geometry.y.mean()), float(flagged_wgs.geometry.x.mean())]
-        zoom = 17
+        zoom = 16
     elif not lines_wgs.empty:
         b = lines_wgs.total_bounds
         center = [(b[1] + b[3]) / 2, (b[0] + b[2]) / 2]
@@ -60,6 +63,13 @@ def make_clearance_map(
         zoom = 2
 
     m = folium.Map(location=center, zoom_start=zoom, control_scale=True, tiles="OpenStreetMap")
+
+    # Fit map bounds to lines/points when available
+    bounds_source = lines_wgs if not lines_wgs.empty else flagged_wgs
+    if not bounds_source.empty:
+        minx, miny, maxx, maxy = bounds_source.total_bounds
+        if maxx > minx and maxy > miny:
+            m.fit_bounds([[float(miny), float(minx)], [float(maxy), float(maxx)]])
 
     # Power lines
     if not lines_wgs.empty:
@@ -72,10 +82,27 @@ def make_clearance_map(
 
     # Flagged points
     if not flagged_wgs.empty:
-        min_d = float(flagged_wgs["distance_m"].min())
-        max_d = float(flagged_wgs["distance_m"].max())
-        if max_d == min_d:
-            max_d = min_d + 1e-6
+        total_flagged = len(flagged_wgs)
+        plot_wgs = flagged_wgs
+        sample_note = ""
+        if total_flagged > max_map_points:
+            ordered = flagged_wgs.sort_values("distance_m", ascending=True)
+            keep_worst = min(500, max_map_points)
+            worst_part = ordered.iloc[:keep_worst]
+            rest = ordered.iloc[keep_worst:]
+            remaining_slots = max_map_points - keep_worst
+            if remaining_slots > 0 and len(rest) > 0:
+                idx = np.linspace(0, len(rest) - 1, remaining_slots, dtype=int)
+                plot_wgs = pd.concat([worst_part, rest.iloc[idx]])
+            else:
+                plot_wgs = worst_part
+            sample_note = f"<br><small>Showing {len(plot_wgs):,} of {total_flagged:,} points (worst {keep_worst} + sample)</small>"
+            logger.info(
+                "Subsampled %d flagged points to %d markers for Folium HTML map.",
+                total_flagged,
+                len(plot_wgs),
+            )
+
         cmap = plt.get_cmap("RdYlGn")
 
         def color_for_distance(d: float) -> str:
@@ -86,7 +113,7 @@ def make_clearance_map(
             return matplotlib.colors.to_hex(rgba)
 
         fg = folium.FeatureGroup(name="Flagged points (colored by clearance)", show=True)
-        for _, row in flagged_wgs.iterrows():
+        for _, row in plot_wgs.iterrows():
             d = float(row["distance_m"])
             color = color_for_distance(d)
             popup = folium.Popup(
@@ -113,13 +140,13 @@ def make_clearance_map(
 
         # Add a simple legend
         legend_html = f"""
-        <div style="position: fixed; bottom: 30px; left: 30px; z-index: 1000; background: white;
+        <div style="position: fixed; bottom: 60px; left: 15px; z-index: 1000; background: white;
                     padding: 10px; border: 1px solid #999; font-size: 13px;">
           <b>Clearance (m)</b><br>
           <span style="color:#d73027;">&#9679;</span> near 0 (worst)<br>
           <span style="color:#fc8d59;">&#9679;</span> low<br>
           <span style="color:#fee08b;">&#9679;</span> medium<br>
-          <span style="color:#1a9850;">&#9679;</span> near limit ({clearance_limit_m:.1f} m)
+          <span style="color:#1a9850;">&#9679;</span> near limit ({clearance_limit_m:.1f} m){sample_note}
         </div>
         """
         m.get_root().html.add_child(folium.Element(legend_html))
@@ -239,12 +266,14 @@ def plot_worst_span(
 
     # --- Plan view ---
     ax2 = axes[1]
-    ax2.plot(poly[:, 0], poly[:, 1], color="#1f77b4", linewidth=2, label="Conductor (plan)")
-    ax2.scatter(poly[:, 0], poly[:, 1], color="#1f77b4", s=20, zorder=3)
+    x_ref = float(np.floor(np.min(poly[:, 0]) / 100.0) * 100.0)
+    y_ref = float(np.floor(np.min(poly[:, 1]) / 100.0) * 100.0)
+    ax2.plot(poly[:, 0] - x_ref, poly[:, 1] - y_ref, color="#1f77b4", linewidth=2, label="Conductor (plan)")
+    ax2.scatter(poly[:, 0] - x_ref, poly[:, 1] - y_ref, color="#1f77b4", s=20, zorder=3)
     if not span_pts.empty:
         sc2 = ax2.scatter(
-            span_pts["x"].to_numpy(dtype=float),
-            span_pts["y"].to_numpy(dtype=float),
+            span_pts["x"].to_numpy(dtype=float) - x_ref,
+            span_pts["y"].to_numpy(dtype=float) - y_ref,
             c=span_pts["distance_m"].to_numpy(dtype=float),
             cmap="RdYlGn",
             vmin=0,
@@ -255,9 +284,9 @@ def plot_worst_span(
             label="Flagged vegetation",
         )
         fig.colorbar(sc2, ax=ax2, fraction=0.046, pad=0.04, label="Clearance (m)")
-    ax2.set_title("Plan view")
-    ax2.set_xlabel("X (m)")
-    ax2.set_ylabel("Y (m)")
+    ax2.set_title("Plan view (local offset)")
+    ax2.set_xlabel(f"X - {x_ref:.0f} (m)")
+    ax2.set_ylabel(f"Y - {y_ref:.0f} (m)")
     ax2.set_aspect("equal", adjustable="box")
     ax2.legend(loc="best", fontsize=8)
     ax2.grid(True, alpha=0.3)

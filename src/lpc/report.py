@@ -8,41 +8,46 @@ from typing import Any
 
 import geopandas as gpd
 import pandas as pd
-from shapely.geometry import Point
 
 logger = logging.getLogger(__name__)
 
 
 def flagged_points_to_frames(
     *,
-    results: list[dict[str, Any]],
+    results: list[dict[str, Any]] | pd.DataFrame,
     target_crs: str,
 ) -> tuple[gpd.GeoDataFrame, pd.DataFrame]:
-    """Convert flagged point records to a GeoDataFrame and a plain DataFrame."""
-    if not results:
+    """Convert flagged point records (list of dicts or DataFrame) to GeoDataFrame + DataFrame."""
+    empty_cols = [
+        "point_index",
+        "span_id",
+        "line_id",
+        "distance_m",
+        "clearance_limit_m",
+        "deficit_m",
+        "x",
+        "y",
+        "z",
+        "conductor_z_m",
+        "ground_elevation_m",
+        "span_length_m",
+    ]
+    if isinstance(results, pd.DataFrame):
+        df = results.copy()
+    elif not results:
+        df = pd.DataFrame(columns=empty_cols)
+    else:
+        df = pd.DataFrame(results)
+
+    if df.empty:
         empty_gdf = gpd.GeoDataFrame(
-            columns=[
-                "point_index",
-                "span_id",
-                "line_id",
-                "distance_m",
-                "clearance_limit_m",
-                "deficit_m",
-                "x",
-                "y",
-                "z",
-                "conductor_z_m",
-                "ground_elevation_m",
-                "span_length_m",
-                "geometry",
-            ],
-            geometry="geometry",
+            df.reindex(columns=empty_cols),
+            geometry=gpd.GeoSeries([], crs=target_crs),
             crs=target_crs,
         )
-        return empty_gdf, pd.DataFrame(empty_gdf.drop(columns="geometry"))
+        return empty_gdf, df.reindex(columns=empty_cols)
 
-    df = pd.DataFrame(results)
-    geometry = [Point(xy) for xy in zip(df["x"], df["y"], df["z"], strict=False)]
+    geometry = gpd.points_from_xy(df["x"], df["y"], df["z"])
     gdf = gpd.GeoDataFrame(df, geometry=geometry, crs=target_crs)
     plain = pd.DataFrame(gdf.drop(columns="geometry"))
     return gdf, plain
@@ -104,7 +109,11 @@ def build_report_markdown(
     lines.append("")
     lines.append(f"- Point cloud: `{config_summary.get('point_cloud', '')}`")
     lines.append(f"- Power lines: `{config_summary.get('power_lines', '')}`")
+    if stats.get("raw_crs"):
+        lines.append(f"- Source point cloud CRS: `{stats['raw_crs']}`")
     lines.append(f"- Target CRS (metric): `{config_summary.get('target_crs', '')}`")
+    if stats.get("vertical_units"):
+        lines.append(f"- Vertical units: `{stats['vertical_units']}` (scale to m: {stats.get('vertical_scale_factor', 1.0)})")
     lines.append(f"- Clearance limit: **{config_summary.get('clearance_limit_m')} m**")
     lines.append(f"- Assumed conductor height above ground: **{config_summary.get('assumed_conductor_height_m')} m**")
     lines.append(f"- Assumed sag at mid-span: **{config_summary.get('sag_m')} m**")
@@ -113,12 +122,20 @@ def build_report_markdown(
 
     lines.append("## Counts")
     lines.append("")
-    lines.append(f"- Total points loaded: {stats.get('total_points', 0)}")
+    lines.append(f"- Total points loaded (in analysis): {stats.get('total_points', 0)}")
+    if stats.get("raw_point_count") and stats.get("raw_point_count") != stats.get("total_points"):
+        lines.append(f"- Raw point count in file: {stats['raw_point_count']}")
+    lines.append(f"- Point density: {stats.get('density_pts_per_m2', 0)} pts/m^2")
     lines.append(f"- Vegetation candidate points: {stats.get('vegetation_points', 0)}")
+    lines.append(f"- Spans evaluated: {stats.get('spans_evaluated', 0)}")
     lines.append(f"- Points evaluated near conductors: {stats.get('evaluated_points', 0)}")
     lines.append(f"- Flagged points (below clearance limit): {stats.get('flagged_points', 0)}")
     lines.append(f"- Flagged spans: {stats.get('flagged_spans', 0)}")
     lines.append(f"- Minimum clearance found: {stats.get('min_clearance_m', 'n/a')}")
+    if stats.get("runtime_s") is not None:
+        lines.append(f"- Pipeline runtime: {stats['runtime_s']} s")
+    if stats.get("peak_memory_mb") is not None:
+        lines.append(f"- Peak RSS memory: {stats['peak_memory_mb']} MB")
     lines.append("")
 
     lines.append("## Data Quality Findings")

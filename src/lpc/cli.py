@@ -72,12 +72,17 @@ def run(
     typer.echo("Clearance analysis complete.")
     typer.echo(f"  Output dir:        {result.output_dir}")
     typer.echo(f"  Total points:      {result.total_points}")
-    typer.echo(f"  Vegetation points: {result.vegetation_points}")
+    typer.echo(f"  Density (pts/m^2): {result.density_pts_per_m2}")
+    typer.echo(f"  Vegetation points: {result.vegetation_points} ({result.vegetation_method})")
+    typer.echo(f"  Spans evaluated:   {result.spans_evaluated}")
     typer.echo(f"  Evaluated points:  {result.evaluated_points}")
     typer.echo(f"  Flagged points:    {result.flagged_points}")
     typer.echo(f"  Flagged spans:     {result.flagged_spans}")
     typer.echo(f"  Min clearance (m): {result.min_clearance_m}")
     typer.echo(f"  Target CRS:        {result.target_crs}")
+    typer.echo(f"  Vertical units:    {result.vertical_units}")
+    typer.echo(f"  Runtime (s):       {result.runtime_s}")
+    typer.echo(f"  Peak RSS (MB):     {result.peak_memory_mb}")
     typer.echo(f"  Report:            {result.output_dir / 'report.md'}")
 
 

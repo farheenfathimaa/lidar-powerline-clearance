@@ -10,6 +10,7 @@ import geopandas as gpd
 import numpy as np
 from pyproj import CRS
 from shapely import make_valid
+from shapely.geometry import box
 from shapely.geometry.base import BaseGeometry
 
 logger = logging.getLogger(__name__)
@@ -259,3 +260,97 @@ def _safe_make_valid(geom: BaseGeometry) -> BaseGeometry:
         from shapely import wkt
 
         return wkt.loads("GEOMETRYCOLLECTION EMPTY")
+
+
+@dataclass(slots=True)
+class TileOverlapStats:
+    """Summary of power-line overlap with the LiDAR tile footprint."""
+
+    input_features: int
+    kept_features: int
+    outside_features: int
+    clipped_features: int
+    warnings: list[str]
+
+
+def clip_powerlines_to_tile_footprint(
+    lines_m: gpd.GeoDataFrame,
+    *,
+    min_x: float,
+    min_y: float,
+    max_x: float,
+    max_y: float,
+    buffer_m: float = 0.0,
+) -> tuple[gpd.GeoDataFrame, TileOverlapStats]:
+    """Filter and clip power-line geometries to the point cloud footprint (+ buffer).
+
+    Features completely outside the buffered tile bounds are dropped with a
+    warning. Features that extend beyond the buffered tile bounds are clipped
+    to the buffered bounds so out-of-tile spans are not evaluated against edge
+    ground elevations.
+    """
+    tile_box = box(min_x, min_y, max_x, max_y)
+    clip_box = tile_box.buffer(max(float(buffer_m), 0.0))
+
+    outside_count = 0
+    clipped_count = 0
+    kept_rows = []
+
+    for _, row in lines_m.iterrows():
+        geom = row.geometry
+        if geom is None or geom.is_empty:
+            outside_count += 1
+            continue
+        if not geom.intersects(clip_box):
+            outside_count += 1
+            continue
+        if not clip_box.contains(geom):
+            clipped_geom = geom.intersection(clip_box)
+            if clipped_geom.is_empty:
+                outside_count += 1
+                continue
+            clipped_count += 1
+            new_row = row.copy()
+            new_row.geometry = clipped_geom
+            kept_rows.append(new_row)
+        else:
+            kept_rows.append(row)
+
+    warnings: list[str] = []
+    input_count = int(len(lines_m))
+    if outside_count > 0:
+        msg = (
+            f"{outside_count} of {input_count} power-line feature(s) fell completely outside "
+            f"the point cloud tile footprint (+{buffer_m:.1f}m buffer) and were skipped."
+        )
+        logger.warning(msg)
+        warnings.append(msg)
+    if clipped_count > 0:
+        msg = (
+            f"{clipped_count} power-line feature(s) extended outside the point cloud tile "
+            f"footprint and were clipped to tile bounds (+{buffer_m:.1f}m buffer)."
+        )
+        logger.warning(msg)
+        warnings.append(msg)
+
+    if not kept_rows:
+        raise ValueError(
+            "All power-line features fall outside the point cloud tile footprint. "
+            "Verify that your Overpass bbox or GeoJSON overlaps the LAS/LAZ tile."
+        )
+
+    out = gpd.GeoDataFrame(kept_rows, crs=lines_m.crs).reset_index(drop=True)
+    out = out.explode(index_parts=False, ignore_index=True)
+    out = out[out.geometry.type == "LineString"].copy()
+    out = out[~out.geometry.is_empty].reset_index(drop=True)
+    if out.empty:
+        raise ValueError("No LineString power-line segments remain inside the point cloud tile footprint.")
+
+    stats = TileOverlapStats(
+        input_features=input_count,
+        kept_features=int(len(out)),
+        outside_features=outside_count,
+        clipped_features=clipped_count,
+        warnings=warnings,
+    )
+    return out, stats

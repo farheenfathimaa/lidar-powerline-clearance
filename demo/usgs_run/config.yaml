@@ -1,0 +1,45 @@
+# Real-world run: USGS 3DEP QL1 tile (Portland, OR) + OpenStreetMap Overpass power lines
+#
+# LiDAR tile:
+#   Title: USGS Lidar Point Cloud OR_OLCMetro_2019_A19 w2057n2792
+#   Source: USGS TNM Access API (rockyweb.usgs.gov), 48.4 MB, LAS 1.4, Point Format 6
+#   Download to data/raw/ before running (see docs/REAL_RUN.md).
+#
+# Power lines:
+#   Fetched once from OpenStreetMap Overpass API for the tile bounding box and
+#   cached locally in data/cache/.
+
+point_cloud: "../../data/raw/USGS_LPC_OR_OLCMetro_2019_A19_w2057n2792.laz"
+power_lines: "../../data/cache/portland_w2057n2792_power_lines.geojson"
+output_dir: "../../output/usgs_run"
+
+overpass_bounding_box: [45.501384, -122.671161, 45.512521, -122.655323]
+overpass_include_minor_lines: true
+overpass_timeout_s: 60
+overpass_retries: 1
+
+clearance_limit_m: 6.0
+assumed_conductor_height_m: 12.0
+sag_m: 1.0
+
+# Tile contains classes [1, 2, 7, 9, 17, 18, 20] (no ASPRS 3/4/5 vegetation classes),
+# so the pipeline falls back to height-above-ground while excluding noise, water, and bridge deck.
+vegetation_class_codes: [3, 4, 5]
+hag_exclude_class_codes: [2, 6, 7, 9, 10, 11, 13, 14, 15, 16, 17, 18]
+unclassified_veg_height_min_m: 2.0
+unclassified_veg_height_max_m: 60.0
+ground_sample_cell_m: 25.0
+
+# Embedded CRS is Compound WKT (NAD83(2011) / Conus Albers + NAVD88 Geoid12B m).
+# target_crs: null automatically extracts the metric horizontal CRS (EPSG:6350).
+target_crs: null
+source_point_cloud_crs: null
+source_power_lines_crs: "EPSG:4326"
+vertical_units: "auto"
+
+# Guard against huge tiles (>5M points) by deterministic stride thinning; set null for all 8.73M points.
+max_points: 5000000
+bbox: null
+
+candidate_radius_m: 25.0
+cluster_distance_m: 3.0

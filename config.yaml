@@ -10,9 +10,12 @@ power_lines: "data/cache/power_lines.geojson"
 
 # Optional: [south, west, north, east] in WGS84 lat/lon.
 # When set, the pipeline fetches power=line features from the Overpass API
-# (once) and caches them to `power_lines`.
+# (once, with User-Agent, timeout, and retry backoff) and caches them to `power_lines`.
 overpass_bounding_box: null
-# overpass_bounding_box: [40.70, -105.10, 40.76, -105.02]
+# overpass_bounding_box: [45.501384, -122.671161, 45.512521, -122.655323]
+overpass_include_minor_lines: false
+overpass_timeout_s: 60
+overpass_retries: 1
 
 output_dir: "output/run1"
 
@@ -26,18 +29,26 @@ sag_m: 1.0
 # LAS classification codes treated as vegetation. ASPRS standard: 3=low,4=med,5=high.
 vegetation_class_codes: [3, 4, 5]
 
-# If the tile is unclassified, fall back to height-above-ground filtering.
+# If the tile lacks vegetation classes, fall back to height-above-ground filtering
+# while excluding known non-vegetation ASPRS classes (ground, building, noise, water, bridge, wire).
+hag_exclude_class_codes: [2, 6, 7, 9, 10, 11, 13, 14, 15, 16, 17, 18]
 unclassified_veg_height_min_m: 2.0
 unclassified_veg_height_max_m: 60.0
 ground_sample_cell_m: 25.0
 
-# CRS settings.
-# target_crs: leave null to auto-detect a local UTM zone from the data.
+# CRS & vertical unit settings.
+# target_crs: leave null to use the tile's metric horizontal CRS or estimate local UTM.
 target_crs: null
 # Source CRS override for the point cloud if the LAS header lacks a CRS.
 source_point_cloud_crs: null
 # Source CRS for the power-line GeoJSON (GeoJSON is normally EPSG:4326).
 source_power_lines_crs: "EPSG:4326"
+# Vertical units: "auto" (detect from CRS/VLR, fallback meters), "meters", "feet", or "us_survey_feet".
+vertical_units: "auto"
+
+# Optional WGS84 crop [south, west, north, east] and point-count guard for large tiles.
+bbox: null
+max_points: 5000000
 
 # Search radius (meters) around each line when selecting candidate points.
 candidate_radius_m: 25.0

@@ -93,3 +93,36 @@ def test_estimate_ground_elevation_basic() -> None:
     # First two points should be near 100, middle near 100 or 110 depending on cell
     assert ground[0] == 100.0
     assert ground[2] == 110.0
+
+
+def test_estimate_ground_elevation_empty_cell_nearest_fallback() -> None:
+    # Ground point only in cell (0,0) and (4,0); query point in empty cell (1,0)
+    x = np.array([0.0, 26.0, 100.0])
+    y = np.array([0.0, 0.0, 0.0])
+    z = np.array([10.0, 15.0, 50.0])
+    ground_mask = np.array([True, False, True])
+    ground = estimate_ground_elevation(x, y, z, cell_size_m=25.0, ground_class_mask=ground_mask)
+    assert ground[0] == 10.0
+    assert ground[1] == 10.0  # nearest ground cell is (0,0)
+    assert ground[2] == 50.0
+
+
+def test_select_vegetation_hag_excludes_noise_and_bridge_classes() -> None:
+    # Unclassified (1) at tree height should be kept; noise (7, 18) and bridge (17) excluded
+    x = np.array([0.0, 1.0, 2.0, 3.0, 4.0])
+    y = np.zeros(5)
+    z = np.array([10.0, 20.0, 20.0, 20.0, 20.0])
+    cls = np.array([2, 1, 7, 17, 18], dtype=np.uint8)
+
+    sel = select_vegetation_points(
+        classification=cls,
+        vegetation_class_codes=[3, 4, 5],
+        x=x,
+        y=y,
+        z=z,
+        ground_cell_size_m=25.0,
+        height_min_m=2.0,
+        height_max_m=60.0,
+    )
+    assert sel.method == "height_above_ground"
+    assert sel.mask.tolist() == [False, True, False, False, False]

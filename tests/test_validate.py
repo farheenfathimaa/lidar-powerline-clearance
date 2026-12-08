@@ -12,6 +12,7 @@ from shapely.geometry import LineString
 
 from lpc.validate import (
     check_coordinate_sanity,
+    clip_powerlines_to_tile_footprint,
     validate_and_repair_powerlines,
     validate_point_cloud_arrays,
 )
@@ -96,3 +97,48 @@ def test_validate_and_repair_powerlines_drops_empty_and_keeps_valid(tmp_path: Pa
     cleaned = validate_and_repair_powerlines(gdf, source_crs=CRS.from_epsg(4326))
     assert len(cleaned) == 1
     assert cleaned.iloc[0].geometry.is_valid
+
+
+def test_clip_powerlines_to_tile_footprint_warns_skips_and_clips() -> None:
+    inside = LineString([(10.0, 50.0), (90.0, 50.0)])
+    partial = LineString([(50.0, -500.0), (50.0, 500.0)])
+    outside = LineString([(500.0, 500.0), (600.0, 600.0)])
+    gdf = gpd.GeoDataFrame(
+        {"id": ["in", "partial", "out"]},
+        geometry=[inside, partial, outside],
+        crs="EPSG:32610",
+    )
+
+    clipped, stats = clip_powerlines_to_tile_footprint(
+        gdf,
+        min_x=0.0,
+        min_y=0.0,
+        max_x=100.0,
+        max_y=100.0,
+        buffer_m=10.0,
+    )
+    assert stats.input_features == 3
+    assert stats.outside_features == 1
+    assert stats.clipped_features == 1
+    assert stats.kept_features == 2
+    assert len(stats.warnings) == 2
+    assert any("outside" in w.lower() for w in stats.warnings)
+    assert any("clipped" in w.lower() for w in stats.warnings)
+    # Clipped partial line should stay within [-10, 110]
+    p_bounds = clipped.loc[clipped["id"] == "partial"].geometry.iloc[0].bounds
+    assert p_bounds[1] == pytest.approx(-10.0)
+    assert p_bounds[3] == pytest.approx(110.0)
+
+
+def test_clip_powerlines_to_tile_footprint_all_outside_raises() -> None:
+    outside = LineString([(500.0, 500.0), (600.0, 600.0)])
+    gdf = gpd.GeoDataFrame({"id": ["out"]}, geometry=[outside], crs="EPSG:32610")
+    with pytest.raises(ValueError, match="outside the point cloud tile footprint"):
+        clip_powerlines_to_tile_footprint(
+            gdf,
+            min_x=0.0,
+            min_y=0.0,
+            max_x=100.0,
+            max_y=100.0,
+            buffer_m=10.0,
+        )

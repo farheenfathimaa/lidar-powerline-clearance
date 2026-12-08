@@ -1,27 +1,19 @@
-# Real data demo
+# Smoke Test on a Public Sample File (Not a Real Corridor)
 
-This folder contains a **real** LiDAR sample downloaded from the internet, plus a small demo
-power-line overlay and config so the pipeline can be tested on real point-cloud data.
+This folder contains a **smoke test** configuration using `laspy`'s tiny public test file (`simple.laz`: 1,065 points, classes 1/2, no embedded CRS) paired with a hand-drawn local power-line overlay in the same coordinate space.
+
+It is **not** a real-world utility corridor test. Use `demo/usgs_run/config.yaml` (see [docs/REAL_RUN.md](../../docs/REAL_RUN.md)) for the genuine USGS 3DEP LiDAR + OpenStreetMap Overpass run.
 
 ## Files
 
-- `real_sample.laz` — real LAS/LAZ point cloud sample (LAS 1.2, ~1065 points, classes 1/2).
-  Downloaded from the laspy project test data (public GitHub repo):
+- `real_sample.laz` — public `laspy` test LAS/LAZ file (LAS 1.2, 1,065 points, classes 1/2, no embedded CRS):
   https://github.com/laspy/laspy/raw/master/tests/data/simple.laz
-- `powerline_overlay.geojson` — small demo line layer placed across the point cloud (same
-  coordinate space) so the clearance workflow can run end-to-end.
-- `config_real.yaml` — config for this real-data run.
+- `powerline_overlay.geojson` — hand-drawn synthetic line placed over the sample coordinates so the pipeline can run end-to-end.
+- `config_real.yaml` — smoke-test config (`source_point_cloud_crs: "EPSG:32632"` assumed).
 
-## Notes
-
-- The LAS file has **no embedded CRS**. The config supplies `source_point_cloud_crs`/`target_crs`
-  as an explicit projected metric CRS assumption so distances are computed in meters.
-- The LAS contains classes 1 (unclassified) and 2 (ground) only, so the pipeline demonstrates the
-  **height-above-ground fallback** for vegetation selection.
-- The power-line overlay is a demo/local vector layer (not OSM) because the sample lacks
-  georeferenced metadata for a reliable OSM bbox query.
-- The `.laz` file is gitignored (data files are not committed). Re-download it with:
+## Re-download the sample LAZ (gitignored)
 
 ```bash
 curl -L -o demo/real_data/real_sample.laz "https://github.com/laspy/laspy/raw/master/tests/data/simple.laz"
+python -m lpc run --config demo/real_data/config_real.yaml
 ```
