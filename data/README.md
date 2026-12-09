@@ -10,6 +10,15 @@ This folder holds **local-only** data. Large/raw datasets are gitignored and mus
 
 ## Getting a USGS 3DEP tile (real data)
 
+The real demo uses the tile `USGS_LPC_OR_OLCMetro_2019_A19_w2057n2792.laz`. Resolve its
+exact URL through the USGS TNM Access API and download it (skipping if already present) with:
+
+```bash
+python scripts/download_usgs_tile.py
+```
+
+For a different area:
+
 1. Open the USGS National Map downloader: https://apps.nationalmap.gov/downloader/
 2. Zoom to your area of interest (pick an area that has power lines).
 3. Under "Elevation Products (3DEP)", select **Lidar Point Cloud (LPC)** and choose a recent
@@ -17,7 +26,8 @@ This folder holds **local-only** data. Large/raw datasets are gitignored and mus
 4. Place the `.laz` file under `data/raw/` (this folder is gitignored).
 
 You can also browse 3DEP on AWS (no account needed): https://registry.opendata.aws/usgs-lidar/
-and use the USGS/Entwine viewer to pick a resource.
+and use the USGS/Entwine viewer to pick a resource. See [docs/REAL_RUN.md](../docs/REAL_RUN.md)
+for the full reproducible real run.
 
 ## Getting a power-line layer (real data)
 

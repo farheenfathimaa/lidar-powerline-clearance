@@ -252,7 +252,7 @@ def plot_worst_span(
             s=25,
             edgecolor="k",
             linewidth=0.3,
-            label="Flagged vegetation",
+            label="Flagged points",
             zorder=4,
         )
         cbar = fig.colorbar(sc, ax=ax, fraction=0.046, pad=0.04)
@@ -281,7 +281,7 @@ def plot_worst_span(
             s=20,
             edgecolor="k",
             linewidth=0.2,
-            label="Flagged vegetation",
+            label="Flagged points",
         )
         fig.colorbar(sc2, ax=ax2, fraction=0.046, pad=0.04, label="Clearance (m)")
     ax2.set_title("Plan view (local offset)")

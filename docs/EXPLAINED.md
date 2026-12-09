@@ -36,9 +36,11 @@ It does that by loading LiDAR points and power-line vectors, putting them in the
 - `validate_config(cfg)` — enforces numeric/logic constraints.
 
 ## `src/lpc/crs.py`
-**What it does:** Handles coordinate reference systems (CRS) and reprojection.
+**What it does:** Handles coordinate reference systems (CRS), compound-WKT unwrapping, vertical units, and reprojection.
 **Why:** Distance in degrees is meaningless. The pipeline must measure meters, so everything is converted to a projected metric CRS.
 **Key functions:**
+- `extract_horizontal_crs(crs)` — unwraps a compound CRS (e.g. Albers + NAVD88) to its horizontal component.
+- `detect_vertical_units(crs, raw_wkt=..., geokey_vertical_unit=...)` — finds metres/feet/US-survey-feet from the vertical CRS, LAS GeoKey, or WKT.
 - `estimate_utm_crs(lon, lat)` — picks a UTM zone from a lon/lat sample.
 - `choose_target_crs(...)` — uses explicit config CRS if given, else a projected data CRS, else estimates UTM.
 - `ensure_projected_metric(crs)` — refuses geographic/degree CRSs for distance calculations.
@@ -56,7 +58,7 @@ It does that by loading LiDAR points and power-line vectors, putting them in the
 **What it does:** Reads LAS/LAZ files using `laspy`.
 **Why:** Isolates file-format details from the rest of the pipeline.
 **Key function:**
-- `load_point_cloud(path, source_crs_override=...)` — reads XYZ + classification, extracts CRS from the LAS header (or uses override), validates arrays, and returns a `PointCloud` dataclass.
+- `load_point_cloud(path, source_crs_override=..., vertical_units=..., bbox=..., max_points=...)` — reads XYZ + classification, extracts CRS from the LAS header (or uses override), unwraps compound WKT, converts Z to metres, optionally crops/thins, validates arrays, and returns a `PointCloud` dataclass.
 
 ## `src/lpc/io_vectors.py`
 **What it does:** Loads power-line vectors from a local GeoJSON or fetches them from OpenStreetMap Overpass.
@@ -71,7 +73,7 @@ It does that by loading LiDAR points and power-line vectors, putting them in the
 **What it does:** Picks which LiDAR points are vegetation candidates.
 **Why:** We only care about vegetation encroachment. Classified LAS files already label vegetation (ASPRS classes 3/4/5). Unclassified files need a fallback.
 **Key functions:**
-- `select_vegetation_points(...)` — uses class codes when available; otherwise falls back to height-above-ground (HAG) and logs why.
+- `select_vegetation_points(...)` — uses class codes when available; otherwise falls back to height-above-ground (HAG) and logs why. In fallback mode it can exclude known non-vegetation classes via `hag_exclude_class_codes`.
 - `estimate_ground_elevation(...)` — simple grid-minimum ground estimate (cheap approximation, not a full DEM).
 
 ## `src/lpc/conductors.py`
@@ -101,16 +103,16 @@ It does that by loading LiDAR points and power-line vectors, putting them in the
 **What it does:** Builds output tables and the Markdown report.
 **Why:** Results need to be readable by humans and easy to load into GIS/tools.
 **Key functions:**
-- `flagged_points_to_frames(...)` — converts results to GeoDataFrame/CSV-friendly DataFrame.
+- `flagged_points_to_frames(...)` — converts results to GeoDataFrame/CSV-friendly DataFrame (including the LAS class code).
 - `write_outputs(...)` — writes GeoJSON, CSVs, and report.md.
-- `build_report_markdown(...)` — creates the report with counts, parameters, data-quality findings, and limitations.
+- `build_report_markdown(...)` — creates the report with counts, a flagged-points-by-LAS-class table, parameters, data-quality findings, and limitations. When the HAG fallback is used it adds an explicit warning that flagged points may include non-vegetation objects.
 
 ## `src/lpc/viz.py`
 **What it does:** Creates visual outputs.
 **Why:** A map and a profile plot make the results easy to inspect and explain.
 **Key functions:**
 - `make_clearance_map(...)` — Folium HTML map with power lines and flagged points colored by clearance.
-- `plot_worst_span(...)` — Matplotlib plan/profile plot for the worst span (conductor model + flagged vegetation points).
+- `plot_worst_span(...)` — Matplotlib plan/profile plot for the worst span (conductor model + flagged points).
 
 ## `src/lpc/pipeline.py`
 **What it does:** Orchestrates the whole workflow end-to-end.
@@ -130,10 +132,12 @@ It does that by loading LiDAR points and power-line vectors, putting them in the
 - `test_distance.py` — known-answer tests for 3D point-to-segment distance (middle, endpoints, vertical, degenerate, vectorized).
 - `test_crs.py` — UTM zone estimation and reprojection round trips.
 - `test_validate.py` — swapped lon/lat detection and invalid geometry repair.
-- `test_overpass.py` — Overpass fetch is mocked; cache behavior is verified (no network).
-- `test_demo.py` — end-to-end offline demo flags planted points and writes outputs.
+- `test_demo.py` — end-to-end offline demo flags planted points and writes outputs; locks the documented demo numbers.
+- `test_report.py` — fallback warning, “flagged points” wording, and LAS class breakdown.
+- `test_overpass.py` — Overpass fetch is mocked; caching, timeout, and retry/backoff behavior are verified (no network).
 - `test_cli.py` — CLI smoke tests (mocked) for `--version`, `demo`, and `run`.
 - `test_config.py` / `test_vegetation.py` — config validation and vegetation/HAG fallback coverage.
+- `test_lidar_and_units.py` — compound WKT, vertical-unit conversion, bbox crop, and `max_points` thinning.
 
 ## Interview talking points
 

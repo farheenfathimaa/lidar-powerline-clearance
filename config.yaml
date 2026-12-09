@@ -17,7 +17,7 @@ overpass_include_minor_lines: false
 overpass_timeout_s: 60
 overpass_retries: 1
 
-output_dir: "output/run1"
+output_dir: "output/example_run"
 
 # Clearance threshold in meters. Points closer than this are flagged.
 clearance_limit_m: 6.0

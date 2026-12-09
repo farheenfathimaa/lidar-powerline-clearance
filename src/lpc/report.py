@@ -11,6 +11,44 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+# Common ASPRS LAS classification codes. Unknown/user-defined codes are labelled generically.
+LAS_CLASS_DESCRIPTIONS: dict[int, str] = {
+    0: "Never classified",
+    1: "Unclassified",
+    2: "Ground",
+    3: "Low vegetation",
+    4: "Medium vegetation",
+    5: "High vegetation",
+    6: "Building",
+    7: "Low point (noise)",
+    8: "Model key-point",
+    9: "Water",
+    10: "Rail",
+    11: "Road surface",
+    12: "Overlap points",
+    13: "Wire guard",
+    14: "Wire conductor",
+    15: "Transmission tower",
+    16: "Wire-structure connector",
+    17: "Bridge deck",
+    18: "High noise",
+}
+
+HAG_FALLBACK_WARNING = (
+    "> **Warning — height-above-ground fallback:** This point cloud has no ASPRS "
+    "vegetation classes (3/4/5), so candidate points were selected by height above "
+    "ground. The flagged points below therefore include any non-ground point above "
+    "the minimum height — buildings, poles, vehicles, bridge structures and other "
+    "objects — not only vegetation. Treat these results as screening candidates, not "
+    "confirmed vegetation encroachments."
+)
+
+
+def _las_class_description(code: int) -> str:
+    """Return a readable description for a LAS classification code."""
+    return LAS_CLASS_DESCRIPTIONS.get(int(code), f"Class {int(code)} (reserved/user-defined)")
+
+
 
 def flagged_points_to_frames(
     *,
@@ -31,6 +69,7 @@ def flagged_points_to_frames(
         "conductor_z_m",
         "ground_elevation_m",
         "span_length_m",
+        "classification",
     ]
     if isinstance(results, pd.DataFrame):
         df = results.copy()
@@ -102,6 +141,7 @@ def build_report_markdown(
     output_paths: dict[str, Path],
 ) -> str:
     """Build a Markdown report with counts, parameters, findings, and limitations."""
+    hag_fallback = stats.get("vegetation_method") == "height_above_ground"
     lines: list[str] = []
     lines.append("# LiDAR Power-Line Clearance Report")
     lines.append("")
@@ -119,14 +159,23 @@ def build_report_markdown(
     lines.append(f"- Assumed sag at mid-span: **{config_summary.get('sag_m')} m**")
     lines.append(f"- Vegetation selection method: **{stats.get('vegetation_method', '')}**")
     lines.append("")
+    if hag_fallback:
+        lines.append(HAG_FALLBACK_WARNING)
+        lines.append("")
 
     lines.append("## Counts")
     lines.append("")
+    if hag_fallback:
+        lines.append(
+            "- Candidate points selected for screening (HAG fallback; may include "
+            f"non-vegetation): {stats.get('vegetation_points', 0)}"
+        )
+    else:
+        lines.append(f"- Vegetation candidate points: {stats.get('vegetation_points', 0)}")
     lines.append(f"- Total points loaded (in analysis): {stats.get('total_points', 0)}")
     if stats.get("raw_point_count") and stats.get("raw_point_count") != stats.get("total_points"):
         lines.append(f"- Raw point count in file: {stats['raw_point_count']}")
     lines.append(f"- Point density: {stats.get('density_pts_per_m2', 0)} pts/m^2")
-    lines.append(f"- Vegetation candidate points: {stats.get('vegetation_points', 0)}")
     lines.append(f"- Spans evaluated: {stats.get('spans_evaluated', 0)}")
     lines.append(f"- Points evaluated near conductors: {stats.get('evaluated_points', 0)}")
     lines.append(f"- Flagged points (below clearance limit): {stats.get('flagged_points', 0)}")
@@ -136,6 +185,28 @@ def build_report_markdown(
         lines.append(f"- Pipeline runtime: {stats['runtime_s']} s")
     if stats.get("peak_memory_mb") is not None:
         lines.append(f"- Peak RSS memory: {stats['peak_memory_mb']} MB")
+    lines.append("")
+
+    lines.append("## Flagged Points by LAS Classification")
+    lines.append("")
+    class_counts = stats.get("flagged_classification_counts") or {}
+    if class_counts:
+        lines.append("| LAS class | Description | Flagged points |")
+        lines.append("| --- | --- | --- |")
+        for code, count in sorted(class_counts.items()):
+            lines.append(f"| {int(code)} | {_las_class_description(int(code))} | {int(count)} |")
+        if hag_fallback:
+            lines.append("")
+            lines.append(
+                "These are flagged points by original LAS class code. Because this run used the "
+                "height-above-ground fallback, a class code such as 1 (Unclassified) or 6 "
+                "(Building) can still be present and is **not** proof that the point is vegetation."
+            )
+    else:
+        lines.append(
+            "No LAS classification codes were available for the flagged points, so a class "
+            "breakdown cannot be reported."
+        )
     lines.append("")
 
     lines.append("## Data Quality Findings")
@@ -193,7 +264,19 @@ def build_report_markdown(
     lines.append("- Sag is a simple constant mid-span dip, not a physics-based catenary and not temperature/loading dependent.")
     lines.append("- This is a screening tool, not an engineering-grade clearance survey or regulatory compliance determination.")
     lines.append("- Point cloud Z is treated as-is (no vertical datum transformation).")
-    lines.append("- If the LAS/LAZ is unclassified, vegetation selection falls back to a simple height-above-ground heuristic.")
+    if hag_fallback:
+        lines.append(
+            "- Vegetation was **not** classified in this tile. The height-above-ground fallback "
+            "treats any non-ground point above the minimum height as a candidate, so flagged "
+            "points may be buildings, poles, vehicles, bridge structures or other non-vegetation "
+            "objects. Review before acting."
+        )
+    else:
+        lines.append(
+            "- Vegetation selection relies on ASPRS vegetation class codes; misclassified or "
+            "unclassified points in the source data will affect results."
+        )
+    lines.append("- Results are screening-level and have not been field-verified.")
     lines.append("- Large tiles may require more memory/time; the demo is sized for quick local runs.")
     lines.append("- Overpass data is community-contributed and may be incomplete or inaccurate.")
     lines.append("")

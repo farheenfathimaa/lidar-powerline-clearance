@@ -165,6 +165,9 @@ def run_pipeline(cfg: Config) -> PipelineResult:
         quality_findings.append("No vegetation points were selected; check class codes or HAG fallback settings.")
 
     veg_x, veg_y, veg_z = x[veg_mask], y[veg_mask], z[veg_mask]
+    # Keep the original LAS class code aligned with each candidate point so the
+    # report can break flagged points down by class (important for HAG fallback).
+    veg_classification = pc.classification[veg_mask] if pc.classification is not None else None
 
     # --- Build 3D conductors ---
     segments = build_conductor_segments(
@@ -182,7 +185,8 @@ def run_pipeline(cfg: Config) -> PipelineResult:
         "Conductor heights are approximated as ground + assumed height - constant mid-span sag (not engineering-grade)."
     )
     if veg.method != "classification":
-        quality_findings.append(f"Vegetation selection used fallback: {veg.reason}.")
+        reason_detail = veg.reason.removeprefix("fallback: ")
+        quality_findings.append(f"Vegetation selection used fallback: {reason_detail}.")
 
     # --- Compute clearances (vectorized) ---
     clearances = compute_clearances_arrays(
@@ -214,6 +218,8 @@ def run_pipeline(cfg: Config) -> PipelineResult:
                 "span_length_m": np.round(clearances.span_length_m[flagged_mask], 4),
             }
         )
+        if veg_classification is not None:
+            flagged_input["classification"] = veg_classification[f_pt_idx].astype(int)
     else:
         flagged_input = pd.DataFrame()
 
@@ -230,6 +236,16 @@ def run_pipeline(cfg: Config) -> PipelineResult:
         min_clearance = float(flagged_df["distance_m"].min())
     elif clearances.n_evaluated > 0:
         min_clearance = float(np.min(clearances.distance_m))
+
+    # Breakdown of flagged points by original LAS classification code (if present).
+    flagged_classification_counts: dict[int, int] = {}
+    if not flagged_df.empty and "classification" in flagged_df.columns:
+        class_values = flagged_df["classification"].dropna().astype(int)
+        if not class_values.empty:
+            flagged_classification_counts = {
+                int(code): int(count)
+                for code, count in class_values.value_counts().sort_index().items()
+            }
 
     runtime_s = round(time.perf_counter() - t0, 2)
     peak_memory_mb = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0, 1)
@@ -251,6 +267,7 @@ def run_pipeline(cfg: Config) -> PipelineResult:
         "vertical_scale_factor": pc.vertical_scale_factor,
         "runtime_s": runtime_s,
         "peak_memory_mb": peak_memory_mb,
+        "flagged_classification_counts": flagged_classification_counts,
         "quality_findings": quality_findings,
     }
 

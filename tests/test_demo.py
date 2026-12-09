@@ -4,12 +4,21 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from lpc.demo import run_demo
 
 
 def test_demo_run_flags_planted_points(tmp_path: Path) -> None:
     out_dir = tmp_path / "demo_out"
     result = run_demo(output_dir=out_dir)
+
+    # The demo is deterministic; these are the documented demo numbers.
+    assert result.total_points == 685
+    assert result.vegetation_points == 260
+    assert result.flagged_points == 9
+    assert result.flagged_spans == 1
+    assert result.min_clearance_m == pytest.approx(0.301, abs=1e-3)
 
     # The demo plants encroaching vegetation points near the conductor.
     assert result.flagged_points > 0, "Demo should flag the planted encroachment points"
@@ -40,6 +49,9 @@ def test_demo_run_flags_planted_points(tmp_path: Path) -> None:
     assert "Clearance limit" in report
     assert "Limitations" in report
     assert "Flagged points" in report
+    # Classification mode still reports the per-class breakdown.
+    assert "## Flagged Points by LAS Classification" in report
+    assert "| 5 | High vegetation | 9 |" in report
 
     # Flagged CSV has rows
     csv_text = (out_dir / "flagged_points.csv").read_text(encoding="utf-8")
