@@ -1,13 +1,13 @@
 # Screenshot Guide
 
-This guide produces the four images used in the README. The two **worst-span**
+This guide refreshes the four images used in the README. The two **worst-span**
 images are copied directly from pipeline outputs; only the two **clearance maps**
 need a browser screenshot.
 
 Take map screenshots in a normal desktop browser. Headless browsers often miss
 OpenStreetMap basemap tiles, leaving a blank or grey map.
 
-## Files to produce
+## Files used by the README
 
 | README section | File | Source |
 |---|---|---|
@@ -112,20 +112,12 @@ You can also check the file sizes:
 ls -lh docs/images/*.png
 ```
 
-## 5. Ask me to update the README
+## 5. README placement
 
-When the four files are in place, tell me and I will:
-
-- embed both images under **Run A** and **Run B**,
-- add captions and alt text,
-- check that no `_test` or temporary files remain,
-- run `make test` / ruff if anything outside docs changed,
-- commit and push.
-
-The README blocks will be:
+The README already uses these four paths under **Run A** and **Run B**:
 
 ```markdown
-![Synthetic clearance map](docs/images/demo_clearance_map.png)
+![Synthetic demo clearance map](docs/images/demo_clearance_map.png)
 
 ![Synthetic demo worst span](docs/images/demo_worst_span.png)
 ```
@@ -135,3 +127,6 @@ The README blocks will be:
 
 ![USGS worst span](docs/images/usgs_worst_span.png)
 ```
+
+If you rename an image, update both the README and the table at the top of this
+guide. Keep the captions factual and tied to the actual run numbers.

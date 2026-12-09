@@ -95,9 +95,15 @@ Demo complete.
 
 Outputs: `report.md`, `flagged_points.geojson/csv`, `span_summary.csv`, `clearance_map.html`, `worst_span_profile.png`, plus the generated inputs under `synthetic_data/`.
 
-![Synthetic demo worst span](docs/images/demo_worst_span.png)
+### Output images
 
-**Map note:** the synthetic demo shows one line with a cluster of red/orange points near mid-span (planted encroachments, ~0.3–1.6 m clearance) and one green point near the east end (~5.98 m, just under the 6.0 m limit). Red = worst clearance, green = near limit.
+**Clearance map** — one power line with the nine flagged points. Red is the worst clearance; green is near the 6.0 m limit. The closest planted encroachments are near mid-span (~0.3–1.6 m clearance), and one green point near the east end is at ~5.98 m, just under the limit.
+
+![Synthetic demo clearance map](docs/images/demo_clearance_map.png)
+
+**Worst span** — plan and elevation profile for the single demo span, with the flagged points marked.
+
+![Synthetic demo worst span](docs/images/demo_worst_span.png)
 
 ## Run B: real USGS 3DEP tile + OpenStreetMap lines
 
@@ -164,7 +170,13 @@ Clearance analysis complete.
 
 > **Important limitation — unclassified tile:** This tile has **no ASPRS vegetation classes** (3/4/5). The height-above-ground fallback therefore treats any non-ground point above the minimum height as a candidate, including buildings, poles, vehicles and bridge structures. The report says **flagged points**, not “vegetation points”, for that reason. In this run **all 17,009 flagged points are LAS class 1 (Unclassified)**; the fallback excluded 276,159 points in the configured non-vegetation classes (2, 6, 7, 9, 10, 11, 13, 14, 15, 16, 17, 18), but class 1 can still contain non-vegetation objects. Review before acting.
 
+### Output images
+
+**Clearance map** — 2,000 of the 17,009 flagged points (the HTML map is subsampled for responsiveness) along the OpenStreetMap power lines near Portland, Oregon. Red is the worst clearance; green is near the 6.0 m limit.
+
 ![USGS clearance map](docs/images/usgs_clearance_map.png)
+
+**Worst span** — plan and elevation profile for the span with the lowest clearance (0.014 m).
 
 ![USGS worst span](docs/images/usgs_worst_span.png)
 
@@ -303,6 +315,7 @@ Do not commit downloaded LAS/LAZ tiles, cache files, or large derived outputs to
 ├── docs/
 │   ├── EXPLAINED.md      # plain-English module walkthrough
 │   ├── REAL_RUN.md       # exact real-run reproduction and results
+│   ├── SCREENSHOTS.md    # how to refresh the README images
 │   └── images/           # generated screenshots
 ├── config.yaml           # example config
 ├── Dockerfile
